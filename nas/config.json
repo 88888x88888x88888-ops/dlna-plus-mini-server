@@ -1,0 +1,23 @@
+{
+  "server": {
+    "name": "DLNA+ NAS mini-server",
+    "port": 8200,
+    "webUiPort": 8888,
+    "host": "0.0.0.0",
+    "rescanIntervalMs": 60000
+  },
+  "transcoding": {
+    "enabled": true,
+    "ffmpegPath": "auto",
+    "targetVideoCodec": "h264",
+    "targetAudioCodec": "aac",
+    "videoProfile": "main",
+    "videoLevel": "4.1",
+    "crf": 23,
+    "maxWidth": 1920,
+    "maxHeight": 1080,
+    "preset": "veryfast",
+    "copyHevc": true
+  },
+  "folders": []
+}

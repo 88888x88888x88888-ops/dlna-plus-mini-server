@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DLNA+ mini-server</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+  :root {
+    --bg: #070b12;
+    --surface: rgba(12, 17, 26, 0.80);
+    --sidebar: rgba(8, 12, 19, 0.68);
+    --card: rgba(255, 255, 255, 0.05);
+    --card-hover: rgba(255, 255, 255, 0.09);
+    --border: rgba(255, 255, 255, 0.11);
+    --hairline: rgba(255, 255, 255, 0.085);
+    --text-title: #f6f9fd;
+    --text: #e8edf5;
+    --text-2: rgba(218, 226, 238, 0.78);
+    --muted: rgba(196, 208, 226, 0.56);
+    --cyan: #38bdf8;
+    --emerald: #34d399;
+    --amber: #f59e0b;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text);
+    background:
+      radial-gradient(circle at 12% 14%, rgba(56, 189, 248, 0.14), transparent 40%),
+      radial-gradient(circle at 86% 82%, rgba(52, 211, 153, 0.09), transparent 42%),
+      var(--bg);
+    min-height: 100vh;
+    padding: 24px 16px 72px;
+  }
+  .window {
+    max-width: 960px;
+    margin: 0 auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    backdrop-filter: blur(28px) saturate(135%);
+    -webkit-backdrop-filter: blur(28px) saturate(135%);
+    box-shadow: 0 28px 72px rgba(0, 0, 0, 0.62);
+    overflow: hidden;
+  }
+  .titlebar {
+    height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 18px;
+    background: rgba(10, 14, 22, 0.45);
+    border-bottom: 1px solid var(--hairline);
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-logo {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    flex-shrink: 0;
+    display: block;
+  }
+  .brand-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-title);
+    white-space: nowrap;
+  }
+  .brand-ver {
+    font-family: Consolas, monospace;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .titlebar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .seg {
+    display: inline-flex;
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: 9px;
+    padding: 3px;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    color: var(--text-2);
+    padding: 3px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+    font: inherit;
+    white-space: nowrap;
+    transition: background 0.14s, color 0.14s;
+  }
+  .seg button:hover { background: rgba(255,255,255,0.06); }
+  .seg button.active {
+    background: #f4f7fb;
+    color: #0c1018;
+    font-weight: 600;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 228px 1fr;
+    min-height: 540px;
+  }
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { border-right: none; border-bottom: 1px solid var(--hairline); }
+  }
+  .sidebar {
+    background: var(--sidebar);
+    border-right: 1px solid var(--hairline);
+    padding: 16px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .nav-list { display: flex; flex-direction: column; gap: 6px; }
+  .nav-btn {
+    width: 100%;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.14s, border-color 0.14s;
+  }
+  .nav-btn:hover { background: rgba(255, 255, 255, 0.06); }
+  .nav-btn.active {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: var(--border);
+    color: var(--text-title);
+    font-weight: 600;
+  }
+  .nav-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .nav-ico { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.6; flex-shrink: 0; }
+  .nav-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--emerald);
+    opacity: 0;
+    flex-shrink: 0;
+  }
+  .nav-btn.active .nav-dot { opacity: 1; }
+  .sidebar-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px 0;
+    font-family: Consolas, monospace;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--emerald);
+    flex-shrink: 0;
+  }
+  .status-dot.off { background: var(--amber); }
+  .pill.upd {
+    background: rgba(52, 211, 153, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.38);
+    color: var(--emerald);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .pill.upd.hidden { display: none; }
+
+  .workspace {
+    padding: 22px 28px 26px;
+    min-width: 0;
+  }
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--cyan);
+    text-transform: uppercase;
+  }
+  h1 {
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--text-title);
+    margin: 2px 0 12px;
+  }
+  .subhead-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--hairline);
+    margin-bottom: 4px;
+    flex-wrap: wrap;
+  }
+  .subhead {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--hairline);
+    flex-wrap: wrap;
+  }
+  .row-text { min-width: 0; flex: 1; }
+  .row-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-title);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .row-desc {
+    font-size: 13px;
+    color: var(--text-2);
+    margin-top: 2px;
+    word-break: break-all;
+  }
+  .pill {
+    appearance: none;
+    height: 32px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-title);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: background 0.14s, border-color 0.14s;
+  }
+  .pill:hover { background: rgba(255, 255, 255, 0.14); border-color: var(--border); }
+  .pill.primary { background: #f4f7fb; color: #0c1018; border-color: transparent; }
+  .pill.primary:hover { background: #ffffff; }
+  .pill.danger {
+    background: rgba(248, 113, 113, 0.12);
+    border-color: rgba(248, 113, 113, 0.25);
+    color: var(--red);
+  }
+  .pill.danger:hover { background: rgba(248, 113, 113, 0.22); }
+  .badge-pin {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 9px;
+    border-radius: 7px;
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    color: var(--amber);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge-muted {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 7px;
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .switch {
+    position: relative;
+    width: 46px;
+    height: 24px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    flex-shrink: 0;
+  }
+  .switch.on {
+    background: var(--cyan);
+    border-color: transparent;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #f6f9fd;
+    transition: transform 0.15s;
+  }
+  .switch.on::after { transform: translateX(22px); }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-top: 16px;
+  }
+  @media (max-width: 600px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+  .stat-cell {
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    padding: 10px 14px;
+  }
+  .stat-val {
+    font-family: Consolas, monospace;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .stat-lbl {
+    font-size: 13px;
+    color: var(--text-2);
+    margin-top: 2px;
+  }
+
+  input[type="text"], input[type="number"], select {
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    color: var(--text-title);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font: inherit;
+    outline: none;
+    transition: border-color 0.14s, background 0.14s;
+  }
+  input[type="text"]:focus, input[type="number"]:focus, select:focus {
+    border-color: var(--cyan);
+    background: rgba(255, 255, 255, 0.08);
+  }
+  select option { background: #101622; color: #f4f7fb; }
+
+  .log-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 390px;
+    overflow: auto;
+  }
+  .log-row {
+    display: grid;
+    grid-template-columns: 70px 54px 1fr 48px 115px 60px;
+    gap: 10px;
+    align-items: center;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 13px;
+  }
+  @media (max-width: 720px) {
+    .log-row { grid-template-columns: 64px 48px 1fr 44px; }
+    .log-ip, .log-ms { display: none; }
+  }
+  .mono { font-family: Consolas, monospace; }
+  .muted { color: var(--muted); }
+  .c-cyan { color: var(--cyan); }
+  .c-green { color: var(--emerald); }
+  .c-amber { color: var(--amber); }
+  .c-red { color: var(--red); }
+
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 9, 16, 0.72);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 60;
+  }
+  .modal-card {
+    width: 100%;
+    max-width: 490px;
+    background: rgba(16, 22, 34, 0.96);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65);
+  }
+  .modal-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--hairline);
+    margin-bottom: 14px;
+  }
+  .modal-title { font-size: 16px; font-weight: 600; color: var(--text-title); }
+  .field-lbl { font-size: 12px; color: var(--muted); margin-bottom: 5px; display: block; }
+  .dir-box {
+    max-height: 190px;
+    overflow: auto;
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    background: rgba(6, 10, 18, 0.65);
+    margin-top: 8px;
+  }
+  .dir-row {
+    padding: 7px 11px;
+    border-bottom: 1px solid var(--hairline);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .dir-row:last-child { border-bottom: none; }
+  .dir-row:hover { background: rgba(255, 255, 255, 0.07); }
+  .empty-note { padding: 26px 0; color: var(--muted); }
+  .hidden { display: none !important; }
+
+  /* Thematic Scroll-to-Top button with circular progress */
+  .scroll-top {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: rgba(14, 20, 32, 0.88);
+    color: var(--text-title);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s, transform 0.18s;
+    backdrop-filter: blur(18px);
+    z-index: 40;
+  }
+  .scroll-top.visible { opacity: 1; pointer-events: auto; }
+  .scroll-top:hover { transform: translateY(-2px); }
+  .scroll-top svg.ring { position: absolute; inset: -1px; transform: rotate(-90deg); }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="titlebar">
+    <div class="brand">
+      <svg class="brand-logo" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+        <rect width="32" height="32" rx="8" fill="#0d1421" stroke="rgba(255,255,255,0.16)"/>
+        <path d="M13 17v8m-3.5 0h7" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="13" cy="15.5" r="2" fill="#38bdf8"/>
+        <path d="M8.5 11.5a6.5 6.5 0 0 1 9 0" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M22.5 8v5M20 10.5h5" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-name" id="brandTitle">DLNA+ mini-server</span>
+      <span class="brand-ver" id="brandVer">v1.1.1</span>
+    </div>
+    <div class="titlebar-actions">
+      <a id="updatePill" class="pill upd hidden" target="_blank" rel="noopener noreferrer"></a>
+      <div class="seg">
+        <button type="button" id="langRu" onclick="setLang('ru')">RU</button>
+        <button type="button" id="langEn" onclick="setLang('en')">EN</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="nav-list">
+        <button type="button" class="nav-btn active" data-tab="status" onclick="showTab('status')">
+          <span class="nav-left">
+            <svg class="nav-ico" viewBox="0 0 24 24"><path d="M12 12v9M9 21h6"/><circle cx="12" cy="11" r="1.5" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 1 8.4 0M4.9 4.9a10 10 0 0 1 14.2 0"/></svg>
+            <span id="tStatus">Главная</span>
+          </span>
+          <span class="nav-dot"></span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="folders" onclick="showTab('folders')">
+          <span class="nav-left">
+            <svg class="nav-ico" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></svg>
+            <span id="tFolders">Папки</span>
+          </span>
+          <span class="nav-dot"></span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="server" onclick="showTab('server')">
+          <span class="nav-left">
+            <svg class="nav-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>
+            <span id="tServer">Сервер и транскод</span>
+          </span>
+          <span class="nav-dot"></span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="logs" onclick="showTab('logs')">
+          <span class="nav-left">
+            <svg class="nav-ico" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+            <span id="tLogs">Журнал</span>
+          </span>
+          <span class="nav-dot"></span>
+        </button>
+      </div>
+
+      <div class="sidebar-foot">
+        <span class="status-dot" id="sideDot"></span>
+        <span id="sideEndpoint">-</span>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <div id="tab-status">
+        <div class="eyebrow" id="eStatus">МЕДИАСЕРВЕР</div>
+        <h1 id="hStatus">Главная</h1>
+        <div class="subhead-row"><span class="subhead" id="sStatus">СОСТОЯНИЕ И УПРАВЛЕНИЕ</span></div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title" id="rDlnaTitle">Вещание DLNA / UPnP</div>
+            <div class="row-desc" id="rDlnaDesc">Сервер виден телевизорам в локальной сети</div>
+          </div>
+          <div class="switch on" id="swDlna" onclick="toggleDlna()"></div>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title" id="rLanTitle">Адрес в сети</div>
+            <div class="row-desc mono" id="rLanDesc">-</div>
+          </div>
+          <button type="button" class="pill" id="btnRescan" onclick="rescan()">Пересканировать</button>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title" id="rFfTitle">Движок FFmpeg / FFprobe</div>
+            <div class="row-desc" id="rFfDesc">-</div>
+          </div>
+          <span class="status-dot" id="ffDot"></span>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title" id="rUpdTitle">Обновления GitHub</div>
+            <div class="row-desc" id="rUpdDesc">-</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <a id="btnDlUpd" class="pill primary hidden" style="text-decoration:none;" target="_blank" rel="noopener noreferrer">Скачать</a>
+            <button type="button" class="pill" id="btnCheckUpd" onclick="checkUpdatesNow()">Проверить</button>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-cell"><div class="stat-val c-cyan" id="vVideos">0</div><div class="stat-lbl" id="kVideos">Видео</div></div>
+          <div class="stat-cell"><div class="stat-val c-green" id="vAudio">0</div><div class="stat-lbl" id="kAudio">Аудио</div></div>
+          <div class="stat-cell"><div class="stat-val c-amber" id="vImages">0</div><div class="stat-lbl" id="kImages">Фото</div></div>
+          <div class="stat-cell"><div class="stat-val" id="vFolders">0</div><div class="stat-lbl" id="kDirs">Папок</div></div>
+        </div>
+      </div>
+
+      <div id="tab-folders" class="hidden">
+        <div class="eyebrow" id="eFolders">МЕДИАСЕРВЕР</div>
+        <h1 id="hFolders">Папки</h1>
+        <div class="subhead-row">
+          <span class="subhead" id="sFolders">МЕДИАПАПКИ</span>
+          <button type="button" class="pill primary" id="btnAddFolder" onclick="openFolderModal()">+ Добавить папку</button>
+        </div>
+        <div id="foldersList"></div>
+      </div>
+
+      <div id="tab-server" class="hidden">
+        <div class="eyebrow" id="eServer">МЕДИАСЕРВЕР</div>
+        <h1 id="hServer">Сервер и транскод</h1>
+        <div class="subhead-row"><span class="subhead" id="sServer">ПАРАМЕТРЫ СЕРВЕРА И FFmpeg</span></div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title" id="rNameTitle">Имя сервера на телевизоре</div>
+            <div class="row-desc" id="rNameDesc">Отображается в списке DLNA-устройств на ТВ.</div>
+          </div>
+          <input type="text" id="inpName" style="width:220px;">
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title" id="rPortsTitle">Порты (DLNA / Web UI)</div>
+            <div class="row-desc" id="rPortsDesc">Изменения портов вступают в силу после перезапуска.</div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <input type="number" id="inpDlnaPort" style="width:94px;">
+            <input type="number" id="inpWebPort" style="width:94px;">
+          </div>
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title" id="rTcTitle">Транскодирование звука и видео</div>
+            <div class="row-desc" id="rTcDesc">Автоперекодирование DTS/TrueHD и несовместимых контейнеров.</div>
+          </div>
+          <div class="switch on" id="swTc" onclick="toggleFormTc()"></div>
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title" id="rHevcTitle">Прямая передача HEVC (4K)</div>
+            <div class="row-desc" id="rHevcDesc">Копировать H.265 на ТВ без перекодирования.</div>
+          </div>
+          <div class="switch on" id="swHevc" onclick="toggleFormHevc()"></div>
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title" id="rPresetTitle">Профиль качества x264 (CRF / Разрешение)</div>
+            <div class="row-desc" id="rPresetDesc">Ниже CRF — выше качество; выше скорость — меньше нагрузка на CPU.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <select id="inpPreset">
+              <option value="ultrafast">ultrafast</option>
+              <option value="superfast">superfast</option>
+              <option value="veryfast">veryfast</option>
+              <option value="fast">fast</option>
+            </select>
+            <input type="number" id="inpCrf" min="15" max="32" style="width:72px;" title="CRF">
+            <select id="inpMaxRes">
+              <option value="3840x2160">4K (3840×2160)</option>
+              <option value="1920x1080">1080p (1920×1080)</option>
+              <option value="1280x720">720p (1280×720)</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:16px;display:flex;align-items:center;gap:12px;">
+          <button type="button" class="pill primary" id="btnSaveCfg" onclick="saveServerCfg()">Сохранить настройки</button>
+          <span class="c-green hidden" id="cfgSavedNote">✓ Сохранено</span>
+        </div>
+      </div>
+
+      <div id="tab-logs" class="hidden">
+        <div class="eyebrow" id="eLogs">МЕДИАСЕРВЕР</div>
+        <h1 id="hLogs">Журнал</h1>
+        <div class="subhead-row">
+          <span class="subhead" id="sLogs">ПОДКЛЮЧЕНИЯ ТЕЛЕВИЗОРОВ</span>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="pill" id="btnRefLogs" onclick="loadLogs()">Обновить</button>
+            <button type="button" class="pill" id="btnClrLogs" onclick="clearLogs()">Очистить</button>
+          </div>
+        </div>
+        <div class="log-list" id="logsList"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="modal-bg hidden" id="folderModal">
+  <div class="modal-card">
+    <div class="modal-hdr">
+      <div class="modal-title" id="mTitle">Добавить папку</div>
+      <button type="button" class="pill" style="padding:0 10px;height:28px;" onclick="closeFolderModal()">×</button>
+    </div>
+    <div style="display:grid;gap:12px;">
+      <div>
+        <label class="field-lbl" id="lblPath">Путь к папке</label>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="mPath" style="flex:1;" placeholder="D:\Media\Movies">
+          <button type="button" class="pill" onclick="openBrowsePicker()">...</button>
+        </div>
+        <div class="dir-box hidden" id="dirBrowser"></div>
+      </div>
+      <div>
+        <label class="field-lbl" id="lblName">Имя на телевизоре</label>
+        <input type="text" id="mName" style="width:100%;" placeholder="Фильмы">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div>
+          <label class="field-lbl" id="lblPin">PIN-код (необязательно)</label>
+          <input type="text" id="mPin" style="width:100%;" inputmode="numeric" maxlength="8" placeholder="1234">
+        </div>
+        <div>
+          <label class="field-lbl" id="lblPinMode">Режим PIN</label>
+          <select id="mPinMode" style="width:100%;">
+            <option value="hidden" id="optHidden">Скрытая</option>
+            <option value="prompt" id="optPrompt">Запрос</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding-top:6px;border-top:1px solid var(--hairline);">
+        <span id="lblEnabled">Показывать папку на ТВ</span>
+        <div class="switch on" id="mEnabled" onclick="toggleModalEnabled()"></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+        <button type="button" class="pill" id="mCancel" onclick="closeFolderModal()">Отмена</button>
+        <button type="button" class="pill primary" id="mSave" onclick="saveFolderModal()">Сохранить</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<button type="button" class="scroll-top" id="scrollTopBtn" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="Top">
+  <svg class="ring" width="44" height="44" viewBox="0 0 44 44">
+    <circle cx="22" cy="22" r="20" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="2"/>
+    <circle id="scrollRing" cx="22" cy="22" r="20" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="125.6" stroke-dashoffset="125.6"/>
+  </svg>
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
+</button>
+
+<script>
+let lang = (navigator.language || '').toLowerCase().startsWith('ru') ? 'ru' : 'en';
+let cfgCache = null;
+let formTc = true;
+let formHevc = true;
+let editingFolderId = null;
+let modalEnabledVal = true;
+
+const I18N = {
+  ru: {
+    eyebrow:'МЕДИАСЕРВЕР', tStatus:'Главная', tFolders:'Папки', tServer:'Сервер и транскод', tLogs:'Журнал',
+    hStatus:'Главная', sStatus:'СОСТОЯНИЕ И УПРАВЛЕНИЕ',
+    rDlnaTitle:'Вещание DLNA / UPnP', dlnaOn:'Сервер виден телевизорам в локальной сети', dlnaOff:'Приостановлен — новые подключения отключены',
+    rLanTitle:'Адрес в сети', btnRescan:'Пересканировать', rFfTitle:'Движок FFmpeg / FFprobe',
+    ffOk:'Найден и готов к транскодированию', ffMissing:'Не найден — только прямой поток (Direct Play)',
+    rUpdTitle:'Обновления GitHub', btnCheckUpd:'Проверить', btnDlUpd:'Скачать',
+    updLatest:'У вас актуальная версия v{v} (автопроверка раз в неделю)',
+    updAvail:'Доступна новая версия v{v}', updChecking:'Проверка GitHub Releases...', updErr:'Не удалось проверить: ',
+    kVideos:'Видео', kAudio:'Аудио', kImages:'Фото', kDirs:'Папок',
+    hFolders:'Папки', sFolders:'МЕДИАПАПКИ', btnAddFolder:'+ Добавить папку', foldersEmpty:'Медиапапки ещё не добавлены.',
+    edit:'Изменить', remove:'Удалить', hiddenTag:'скрытая', promptTag:'запрос',
+    hServer:'Сервер и транскод', sServer:'ПАРАМЕТРЫ СЕРВЕРА И FFmpeg',
+    rNameTitle:'Имя сервера на телевизоре', rNameDesc:'Отображается в списке DLNA-устройств на ТВ.',
+    rPortsTitle:'Порты (DLNA / Web UI)', rPortsDesc:'Изменения портов вступают в силу после перезапуска.',
+    rTcTitle:'Транскодирование звука и видео', rTcDesc:'Автоперекодирование DTS/TrueHD и несовместимых контейнеров.',
+    rHevcTitle:'Прямая передача HEVC (4K)', rHevcDesc:'Копировать H.265 на ТВ без перекодирования.',
+    rPresetTitle:'Профиль качества x264 (CRF / Разрешение)', rPresetDesc:'Ниже CRF — выше качество; быстрее пресет — меньше нагрузка на CPU.',
+    btnSaveCfg:'Сохранить настройки', saved:'✓ Сохранено',
+    hLogs:'Журнал', sLogs:'ПОДКЛЮЧЕНИЯ ТЕЛЕВИЗОРОВ', btnRefLogs:'Обновить', btnClrLogs:'Очистить', logsEmpty:'Запросов от DLNA-устройств пока нет.',
+    mAdd:'Добавить папку', mEdit:'Редактировать папку', lblPath:'Путь к папке', lblName:'Имя на телевизоре',
+    lblPin:'PIN-код (только цифры, необязательно)', lblPinMode:'Режим PIN', optHidden:'Скрытая', optPrompt:'Запрос',
+    lblEnabled:'Показывать папку на ТВ', mCancel:'Отмена', mSave:'Сохранить', loading:'Загрузка каталогов...', browseErr:'Не удалось открыть путь: '
+  },
+  en: {
+    eyebrow:'MEDIA SERVER', tStatus:'Status', tFolders:'Folders', tServer:'Server & Transcode', tLogs:'Logs',
+    hStatus:'Status', sStatus:'STATUS & CONTROLS',
+    rDlnaTitle:'DLNA / UPnP Broadcasting', dlnaOn:'Visible to TVs and media players on your LAN', dlnaOff:'Paused — media browsing and playback disabled',
+    rLanTitle:'LAN Address', btnRescan:'Rescan', rFfTitle:'FFmpeg / FFprobe engine',
+    ffOk:'Detected and ready for transcoding', ffMissing:'Not found — Direct Play streaming only',
+    rUpdTitle:'GitHub Releases Updates', btnCheckUpd:'Check', btnDlUpd:'Download',
+    updLatest:'Up to date: v{v} (weekly auto-check)',
+    updAvail:'New version v{v} is available', updChecking:'Checking GitHub Releases...', updErr:'Check failed: ',
+    kVideos:'Videos', kAudio:'Audio', kImages:'Images', kDirs:'Folders',
+    hFolders:'Folders', sFolders:'MEDIA FOLDERS', btnAddFolder:'+ Add folder', foldersEmpty:'No media folders configured yet.',
+    edit:'Edit', remove:'Remove', hiddenTag:'hidden', promptTag:'prompt',
+    hServer:'Server & Transcode', sServer:'SERVER & FFmpeg',
+    rNameTitle:'TV display name', rNameDesc:'Shown in your Smart TV media server list.',
+    rPortsTitle:'Ports (DLNA / Web UI)', rPortsDesc:'Port changes take effect after server restart.',
+    rTcTitle:'Transcoding (DTS / incompatible formats)', rTcDesc:'Convert unsupported audio/video streams to MPEG-TS/AC3.',
+    rHevcTitle:'Direct HEVC pass-through (4K)', rHevcDesc:'Stream H.265 directly to 4K TVs without re-encoding.',
+    rPresetTitle:'x264 Quality & Resolution (CRF)', rPresetDesc:'Lower CRF = higher quality; faster preset = lower CPU load.',
+    btnSaveCfg:'Save settings', saved:'✓ Saved',
+    hLogs:'Logs', sLogs:'TV CONNECTIONS', btnRefLogs:'Refresh', btnClrLogs:'Clear', logsEmpty:'No DLNA client requests recorded yet.',
+    mAdd:'Add Folder', mEdit:'Edit Folder', lblPath:'Folder path', lblName:'TV display name',
+    lblPin:'PIN code (digits only, optional)', lblPinMode:'PIN mode', optHidden:'Hidden', optPrompt:'Prompt',
+    lblEnabled:'Show folder on TV', mCancel:'Cancel', mSave:'Save', loading:'Loading folders...', browseErr:'Cannot open path: '
+  }
+};
+
+function setLang(l) {
+  lang = l;
+  document.getElementById('langRu').classList.toggle('active', l === 'ru');
+  document.getElementById('langEn').classList.toggle('active', l === 'en');
+  const t = I18N[l];
+  for (const id of ['eStatus','eFolders','eServer','eLogs']) document.getElementById(id).textContent = t.eyebrow;
+  for (const k of ['tStatus','tFolders','tServer','tLogs','hStatus','sStatus','rDlnaTitle','rLanTitle','btnRescan','rFfTitle','rUpdTitle','btnCheckUpd','btnDlUpd','kVideos','kAudio','kImages','kDirs','hFolders','sFolders','btnAddFolder','hServer','sServer','rNameTitle','rNameDesc','rPortsTitle','rPortsDesc','rTcTitle','rTcDesc','rHevcTitle','rHevcDesc','rPresetTitle','rPresetDesc','btnSaveCfg','hLogs','sLogs','btnRefLogs','btnClrLogs','lblPath','lblName','lblPin','lblPinMode','optHidden','optPrompt','lblEnabled','mCancel','mSave']) {
+    const el = document.getElementById(k);
+    if (el) el.textContent = t[k];
+  }
+  document.getElementById('cfgSavedNote').textContent = t.saved;
+  refresh();
+}
+
+function showTab(tab) {
+  for (const id of ['status','folders','server','logs']) {
+    document.getElementById('tab-' + id).classList.toggle('hidden', id !== tab);
+    document.querySelector('[data-tab="' + id + '"]').classList.toggle('active', id === tab);
+  }
+  if (tab === 'logs') loadLogs();
+}
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data;
+}
+
+async function refresh() {
+  try {
+    const t = I18N[lang];
+    const st = await api('/api/status');
+    const edition = st.edition || 'DLNA+ mini-server';
+    document.getElementById('brandTitle').textContent = edition;
+    document.title = edition;
+    if (st.version) document.getElementById('brandVer').textContent = 'v' + String(st.version).replace(/^v/i, '');
+
+    const on = st.running !== false;
+    document.getElementById('swDlna').classList.toggle('on', on);
+    document.getElementById('sideDot').classList.toggle('off', !on);
+    document.getElementById('rDlnaDesc').textContent = on ? t.dlnaOn : t.dlnaOff;
+
+    const mainIp = (st.ips && st.ips[0]) || '127.0.0.1';
+    document.getElementById('sideEndpoint').textContent = mainIp + ':' + (st.dlnaPort || 8200);
+    document.getElementById('rLanDesc').textContent = (st.ips || [mainIp]).map(ip => 'http://' + ip + ':' + st.dlnaPort + '/dlna/description.xml').join(' · ');
+
+    const ffOk = !!st.ffmpegReady;
+    document.getElementById('rFfDesc').textContent = ffOk ? t.ffOk : t.ffMissing;
+    document.getElementById('ffDot').classList.toggle('off', !ffOk);
+
+    const lib = st.library || {};
+    document.getElementById('vVideos').textContent = lib.videoCount ?? lib.totalFiles ?? 0;
+    document.getElementById('vAudio').textContent = lib.audioCount ?? 0;
+    document.getElementById('vImages').textContent = lib.imageCount ?? 0;
+    document.getElementById('vFolders').textContent = st.folderCount ?? 0;
+
+    cfgCache = await api('/api/config');
+    document.getElementById('inpName').value = cfgCache.server?.name || '';
+    document.getElementById('inpDlnaPort').value = cfgCache.server?.port || 8200;
+    document.getElementById('inpWebPort').value = cfgCache.server?.webUiPort || 8888;
+    formTc = cfgCache.transcoding?.enabled !== false;
+    formHevc = cfgCache.transcoding?.copyHevc !== false;
+    document.getElementById('swTc').classList.toggle('on', formTc);
+    document.getElementById('swHevc').classList.toggle('on', formHevc);
+    document.getElementById('inpPreset').value = cfgCache.transcoding?.preset || 'veryfast';
+    document.getElementById('inpCrf').value = cfgCache.transcoding?.crf || 23;
+    document.getElementById('inpMaxRes').value = (cfgCache.transcoding?.maxWidth || 1920) + 'x' + (cfgCache.transcoding?.maxHeight || 1080);
+
+    renderFolders(cfgCache.folders || []);
+    const upd = await api('/api/update').catch(() => null);
+    if (upd) renderUpdateStatus(upd);
+  } catch (e) { console.error(e); }
+}
+
+function renderUpdateStatus(upd) {
+  const t = I18N[lang];
+  const pill = document.getElementById('updatePill');
+  const desc = document.getElementById('rUpdDesc');
+  const dlBtn = document.getElementById('btnDlUpd');
+  if (upd.available && upd.latestVersion) {
+    const vStr = String(upd.latestVersion).replace(/^v/i, '');
+    const href = upd.downloadUrl || upd.releaseUrl || '#';
+    pill.textContent = '↑ v' + vStr;
+    pill.href = href;
+    pill.classList.remove('hidden');
+    dlBtn.href = href;
+    dlBtn.classList.remove('hidden');
+    desc.textContent = t.updAvail.replace('{v}', vStr);
+  } else if (upd.ok === false && upd.error) {
+    pill.classList.add('hidden');
+    dlBtn.classList.add('hidden');
+    desc.textContent = t.updErr + upd.error;
+  } else {
+    pill.classList.add('hidden');
+    dlBtn.classList.add('hidden');
+    desc.textContent = t.updLatest.replace('{v}', String(upd.currentVersion || '1.1.1').replace(/^v/i, ''));
+  }
+}
+
+async function checkUpdatesNow() {
+  const t = I18N[lang];
+  document.getElementById('rUpdDesc').textContent = t.updChecking;
+  try {
+    const res = await api('/api/update/check', { method: 'POST' });
+    renderUpdateStatus(res);
+  } catch (e) {
+    document.getElementById('rUpdDesc').textContent = t.updErr + (e.message || 'error');
+  }
+}
+
+function renderFolders(list) {
+  const wrap = document.getElementById('foldersList');
+  wrap.replaceChildren();
+  const t = I18N[lang];
+  if (!list.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-note';
+    empty.textContent = t.foldersEmpty;
+    wrap.appendChild(empty);
+    return;
+  }
+  for (const f of list) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const info = document.createElement('div');
+    info.className = 'row-text';
+    const title = document.createElement('div');
+    title.className = 'row-title';
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = f.name;
+    title.appendChild(nameSpan);
+    if (f.pin) {
+      const pinBadge = document.createElement('span');
+      pinBadge.className = 'badge-pin';
+      pinBadge.textContent = 'PIN: ' + f.pin + ' · ' + (f.pinMode === 'prompt' ? t.promptTag : t.hiddenTag);
+      title.appendChild(pinBadge);
+    }
+    if (f.enabled === false) {
+      const offBadge = document.createElement('span');
+      offBadge.className = 'badge-muted';
+      offBadge.textContent = 'OFF';
+      title.appendChild(offBadge);
+    }
+    const desc = document.createElement('div');
+    desc.className = 'row-desc';
+    desc.textContent = f.path;
+    info.append(title, desc);
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:8px;align-items:center;';
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'pill';
+    editBtn.textContent = t.edit;
+    editBtn.onclick = () => openEditModal(f);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'pill danger';
+    delBtn.textContent = t.remove;
+    delBtn.onclick = async () => { await api('/api/folders/' + encodeURIComponent(f.id), { method: 'DELETE' }); refresh(); };
+    actions.append(editBtn, delBtn);
+
+    row.append(info, actions);
+    wrap.appendChild(row);
+  }
+}
+
+function toggleFormTc() { formTc = !formTc; document.getElementById('swTc').classList.toggle('on', formTc); }
+function toggleFormHevc() { formHevc = !formHevc; document.getElementById('swHevc').classList.toggle('on', formHevc); }
+function toggleModalEnabled() { modalEnabledVal = !modalEnabledVal; document.getElementById('mEnabled').classList.toggle('on', modalEnabledVal); }
+
+async function saveServerCfg() {
+  const [mw, mh] = document.getElementById('inpMaxRes').value.split('x').map(n => parseInt(n, 10));
+  await api('/api/server', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: document.getElementById('inpName').value.trim(),
+      port: parseInt(document.getElementById('inpDlnaPort').value, 10) || 8200,
+      webUiPort: parseInt(document.getElementById('inpWebPort').value, 10) || 8888
+    })
+  });
+  await api('/api/transcoding', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      enabled: formTc,
+      copyHevc: formHevc,
+      preset: document.getElementById('inpPreset').value,
+      crf: parseInt(document.getElementById('inpCrf').value, 10) || 23,
+      maxWidth: mw || 1920,
+      maxHeight: mh || 1080
+    })
+  });
+  const note = document.getElementById('cfgSavedNote');
+  note.classList.remove('hidden');
+  setTimeout(() => note.classList.add('hidden'), 2000);
+  refresh();
+}
+
+async function toggleDlna() {
+  const st = await api('/api/status');
+  await api(st.running ? '/api/dlna/stop' : '/api/dlna/start', { method: 'POST' });
+  refresh();
+}
+
+async function rescan() {
+  await api('/api/library/rescan', { method: 'POST' });
+  refresh();
+}
+
+async function loadLogs() {
+  const t = I18N[lang];
+  const logs = await api('/api/logs?limit=150');
+  const box = document.getElementById('logsList');
+  box.replaceChildren();
+  if (!logs.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-note';
+    empty.textContent = t.logsEmpty;
+    box.appendChild(empty);
+    return;
+  }
+  for (const item of logs) {
+    const row = document.createElement('div');
+    row.className = 'log-row';
+    const tsStr = String(item.ts || '').includes('T') ? String(item.ts).slice(11, 19) : String(item.ts || '');
+    const sc = Number(item.status || 200);
+    const scCls = sc >= 400 ? 'c-red' : sc === 206 ? 'c-cyan' : 'c-green';
+    const cells = [
+      ['mono muted', tsStr],
+      ['mono c-cyan', item.method || 'GET'],
+      ['', item.path || '/'],
+      ['mono ' + scCls, String(sc)],
+      ['mono muted log-ip', String(item.ip || '').replace('::ffff:', '')],
+      ['mono muted log-ms', (item.ms ?? 0) + 'ms']
+    ];
+    for (const [cls, txt] of cells) {
+      const span = document.createElement('span');
+      if (cls) span.className = cls;
+      span.textContent = txt;
+      row.appendChild(span);
+    }
+    box.appendChild(row);
+  }
+}
+
+async function clearLogs() {
+  try { await api('/api/logs', { method: 'DELETE' }); } catch (_) {}
+  document.getElementById('logsList').replaceChildren();
+  loadLogs();
+}
+
+function openFolderModal() {
+  editingFolderId = null;
+  document.getElementById('mTitle').textContent = I18N[lang].mAdd;
+  document.getElementById('mPath').value = '';
+  document.getElementById('mName').value = '';
+  document.getElementById('mPin').value = '';
+  document.getElementById('mPinMode').value = 'hidden';
+  modalEnabledVal = true;
+  document.getElementById('mEnabled').classList.add('on');
+  document.getElementById('dirBrowser').classList.add('hidden');
+  document.getElementById('folderModal').classList.remove('hidden');
+}
+
+function openEditModal(f) {
+  editingFolderId = f.id;
+  document.getElementById('mTitle').textContent = I18N[lang].mEdit;
+  document.getElementById('mPath').value = f.path || '';
+  document.getElementById('mName').value = f.name || '';
+  document.getElementById('mPin').value = f.pin || '';
+  document.getElementById('mPinMode').value = f.pinMode === 'prompt' ? 'prompt' : 'hidden';
+  modalEnabledVal = f.enabled !== false;
+  document.getElementById('mEnabled').classList.toggle('on', modalEnabledVal);
+  document.getElementById('dirBrowser').classList.add('hidden');
+  document.getElementById('folderModal').classList.remove('hidden');
+}
+
+function closeFolderModal() {
+  document.getElementById('folderModal').classList.add('hidden');
+}
+
+function openBrowsePicker() {
+  const cur = document.getElementById('mPath').value.trim();
+  const box = document.getElementById('dirBrowser');
+  const openingRoot = !cur || (!box.classList.contains('hidden') && cur);
+  browseDir(openingRoot ? '' : cur);
+}
+
+async function browseDir(p) {
+  const t = I18N[lang];
+  const box = document.getElementById('dirBrowser');
+  box.classList.remove('hidden');
+  box.innerHTML = `<div class="dir-row muted">${t.loading}</div>`;
+  try {
+    const res = await api('/api/browse?path=' + encodeURIComponent(p || ''));
+    box.replaceChildren();
+    if (res.parent !== null && res.parent !== undefined) {
+      const up = document.createElement('div');
+      up.className = 'dir-row';
+      up.innerHTML = '<span>..</span><span class="muted">↑</span>';
+      up.onclick = () => browseDir(res.parent);
+      box.appendChild(up);
+    }
+    if (!res.items || !res.items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'dir-row muted';
+      empty.textContent = '(пусто / empty)';
+      box.appendChild(empty);
+      return;
+    }
+    for (const it of res.items) {
+      const row = document.createElement('div');
+      row.className = 'dir-row';
+      const nm = document.createElement('span');
+      nm.textContent = it.name;
+      const act = document.createElement('span');
+      act.className = 'muted';
+      act.textContent = '→';
+      row.append(nm, act);
+      row.onclick = () => {
+        document.getElementById('mPath').value = it.path;
+        if (!document.getElementById('mName').value.trim() && it.type !== 'drive') {
+          document.getElementById('mName').value = it.name;
+        }
+        browseDir(it.path);
+      };
+      box.appendChild(row);
+    }
+  } catch (e) {
+    box.replaceChildren();
+    const errRow = document.createElement('div');
+    errRow.className = 'dir-row c-red';
+    errRow.textContent = t.browseErr + (e.message || 'error');
+    const backRow = document.createElement('div');
+    backRow.className = 'dir-row';
+    backRow.textContent = '..';
+    backRow.onclick = () => browseDir('');
+    box.append(backRow, errRow);
+  }
+}
+
+async function saveFolderModal() {
+  const folderPath = document.getElementById('mPath').value.trim();
+  const rawName = document.getElementById('mName').value.trim();
+  const name = rawName || folderPath.split(/[\\/]/).filter(Boolean).pop() || 'Media';
+  const pin = document.getElementById('mPin').value.replace(/\D/g, '') || '';
+  const pinMode = document.getElementById('mPinMode').value;
+  if (!folderPath) return;
+
+  if (editingFolderId) {
+    await api('/api/folders/' + encodeURIComponent(editingFolderId), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, folderPath, pin, pinMode, enabled: modalEnabledVal })
+    });
+  } else {
+    await api('/api/folders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, folderPath, pin: pin || null, pinMode, enabled: modalEnabledVal })
+    });
+  }
+  closeFolderModal();
+  refresh();
+}
+
+window.addEventListener('scroll', () => {
+  const btn = document.getElementById('scrollTopBtn');
+  const ring = document.getElementById('scrollRing');
+  const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+  const pct = Math.min(1, Math.max(0, window.scrollY / maxY));
+  btn.classList.toggle('visible', window.scrollY > 100);
+  if (ring) ring.style.strokeDashoffset = String(125.6 * (1 - pct));
+});
+
+const h = (location.hash || '').toLowerCase();
+if (h === '#folders') showTab('folders');
+else if (h === '#settings' || h === '#server') showTab('server');
+else if (h === '#log' || h === '#logs') showTab('logs');
+setLang(lang);
+</script>
+</body>
+</html>

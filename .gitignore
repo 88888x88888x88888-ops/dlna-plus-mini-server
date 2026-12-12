@@ -1,0 +1,5 @@
+/target/
+/dist/
+/config.json
+/nas/node_modules/
+*.log

@@ -1,0 +1,20 @@
+services:
+  dlna-plus-nas:
+    build: .
+    image: dlna-plus-nas-mini-server:latest
+    container_name: dlna-plus-nas
+    restart: unless-stopped
+    stop_grace_period: 5s
+    # host-сеть обязательна для SSDP multicast (обнаружение телевизорами)
+    # host networking is required for SSDP multicast TV discovery
+    network_mode: host
+    environment:
+      - TZ=UTC
+      # Тома в веб-интерфейсе через запятую (должны совпадать с volumes ниже)
+      # Comma-separated roots visible in the Web UI (must match volumes below)
+      - MEDIA_ROOTS=/volume1
+    volumes:
+      # Папка настроек (config.json) — сохраняется при обновлении контейнера
+      - /volume1/docker/dlna-plus-nas:/data
+      # Папки с медиа только для чтения (read-only)
+      - /volume1:/volume1:ro

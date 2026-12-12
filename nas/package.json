@@ -1,0 +1,30 @@
+{
+  "name": "dlna-plus-nas-mini-server",
+  "version": "1.1.1",
+  "description": "DLNA+ NAS mini-server — Synology NAS / Docker DLNA/UPnP media server with unified Frosted Glass Web UI, PIN folders, and FFmpeg transcoding",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node index.js",
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "keywords": ["dlna", "upnp", "media-server", "synology", "docker"],
+  "author": "88",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "chokidar": "^5.0.0",
+    "express": "^5.2.1",
+    "ffmpeg-static": "^5.3.0",
+    "ffprobe-static": "^3.1.0",
+    "fluent-ffmpeg": "^2.1.3",
+    "mime-types": "^3.0.2",
+    "multer": "^2.4.0",
+    "node-ssdp": "^4.0.1",
+    "uuid": "^14.0.2",
+    "xml2js": "^0.6.2"
+  },
+  "allowScripts": {
+    "ffmpeg-static@5.3.0": true
+  }
+}
